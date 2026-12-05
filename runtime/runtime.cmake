@@ -2201,6 +2201,11 @@ function(psxrecomp_add_runtime_target target)
         PSX_MAX_PLAYERS=${PSXRT_MAX_PLAYERS}
         PSX_MEMCARD_SLOTS=${PSXRT_MEMCARD_SLOTS}
         FMT_HEADER_ONLY=1
+        # Same rule as recompiler/CMakeLists.txt applies to its fmt target:
+        # vendored fmt 9.1.0's consteval format-string check rejects fmt's own
+        # literals (format-inl.h "{:x}") under C++20 with modern clang, and the
+        # header-only build compiles format-inl.h into this target.
+        $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:FMT_CONSTEVAL=>
         $<$<PLATFORM_ID:Windows>:NOMINMAX>
         $<$<BOOL:${PSX_SDL3}>:PSX_SDL3=1>
         $<$<CXX_COMPILER_ID:MSVC>:SDL_MAIN_HANDLED>

@@ -81,7 +81,8 @@ if(BUILD_TESTING)
             ../recompiler/src/config_loader.cpp ../recompiler/src/ps1_exe_parser.cpp)
         target_include_directories(player_settings_provider_test PRIVATE include ../recompiler/src
             ../recompiler/include ../recompiler/lib/fmt/include ../recompiler/lib/toml11 "${RECOMP_UI_ROOT}/src")
-        target_compile_definitions(player_settings_provider_test PRIVATE RECOMP_LAUNCHER FMT_HEADER_ONLY=1)
+        target_compile_definitions(player_settings_provider_test PRIVATE RECOMP_LAUNCHER FMT_HEADER_ONLY=1
+            $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:FMT_CONSTEVAL=>)
         target_compile_options(player_settings_provider_test PRIVATE
             $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG> $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
         add_test(NAME player_settings_provider_test COMMAND player_settings_provider_test)
@@ -92,7 +93,8 @@ if(BUILD_TESTING)
             ../recompiler/src/config_loader.cpp ../recompiler/src/ps1_exe_parser.cpp)
         target_include_directories(legacy_player_settings_test PRIVATE include ../recompiler/src
             ../recompiler/include ../recompiler/lib/fmt/include ../recompiler/lib/toml11 "${RECOMP_UI_ROOT}/src")
-        target_compile_definitions(legacy_player_settings_test PRIVATE RECOMP_LAUNCHER FMT_HEADER_ONLY=1)
+        target_compile_definitions(legacy_player_settings_test PRIVATE RECOMP_LAUNCHER FMT_HEADER_ONLY=1
+            $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:FMT_CONSTEVAL=>)
         target_compile_options(legacy_player_settings_test PRIVATE
             $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG> $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
         target_link_libraries(legacy_player_settings_test PRIVATE chdr-static)
@@ -110,6 +112,7 @@ if(BUILD_TESTING)
                 ../recompiler/src ../recompiler/include ../recompiler/lib/fmt/include
                 ../recompiler/lib/toml11 "${RECOMP_UI_ROOT}/tests")
             target_compile_definitions(player_settings_presets_test PRIVATE FMT_HEADER_ONLY=1
+                $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:FMT_CONSTEVAL=>
                 PSX_SETTINGS_UI_ROOT="${RECOMP_UI_ROOT}")
             target_compile_options(player_settings_presets_test PRIVATE
                 $<$<CXX_COMPILER_ID:GNU,Clang>:-UNDEBUG> $<$<CXX_COMPILER_ID:MSVC>:/UNDEBUG>)
