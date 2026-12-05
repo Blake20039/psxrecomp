@@ -11,6 +11,11 @@
  * written as frame_NNNNNN.png|ppm; the SPU's final 44.1 kHz stereo mix is
  * written to a WAV. Pacing, vsync, the host audio device, host OSD and real
  * keyboard/controller input are all off. Input comes from --input-script.
+ *
+ * The hidden window IS the off-desktop mode: capture options are refused
+ * together with --headless / --headless-opengl / PSX_HEADLESS (exit 2,
+ * start refusal "capture_headless"), because those frontends never start a
+ * capture session and the options would otherwise be silently ignored.
  */
 
 #include <stddef.h>

@@ -23185,6 +23185,20 @@ session_reboot:
   }
 #endif
 
+  /* Capture options (--capture-*, --input-script, --load-state,
+   * --exit-at-frame) start only on the hidden-window presenter below, which
+   * already keeps the run off the desktop. The headless frontends never call
+   * psx_capture_begin(), so the options would be accepted and then ignored:
+   * no frames, no script, and a run that never exits. Refuse instead. */
+  if (g_headless && psx_capture_requested()) {
+    std::fprintf(stderr, "psxrecomp: capture options need the hidden-window presenter; "
+                         "drop --headless (a capture run never opens a visible window)\n");
+    return refuse_start("capture_headless", "Capture options need a presenter",
+        "--capture-*, --input-script, --load-state and --exit-at-frame are not "
+        "supported with --headless. Run without --headless: a capture run uses a "
+        "hidden window.", s_player_message_seq, 2);
+  }
+
   if (g_headless) {
     if (g_headless_opengl) {
         /* VIDEO only: no audio device, game-controller enumeration or host
