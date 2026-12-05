@@ -433,6 +433,11 @@ void gpu_ws_set_packed_x_sites(const uint32_t *addresses,
                               const uint32_t *expected, int count);
 int psx_ws_cull_packed_x_site(uint32_t pc, uint32_t instr, uint32_t x,
                               uint32_t width, uint32_t *out);
+/* [[widescreen.cull.outside]] guarded signed SLT screen-edge rejects. */
+void gpu_ws_set_cull_outside_sites(const uint32_t *addresses,
+                                   const uint32_t *expected, int count);
+int psx_ws_cull_outside_site(uint32_t pc, uint32_t instr, uint32_t rs_value,
+                             uint32_t rt_value, uint32_t *out);
 uint32_t psx_ws_angle_widen(uint32_t vanilla);
 int psx_ws_angle_site(uint32_t pc, uint32_t instr, uint32_t *out);
 /* bound * (half_extent + margin) / half_extent; identity at 4:3. */

@@ -87,6 +87,18 @@ uint32_t overlay_codegen_config_hash(const GameConfig& c) {
             h.u32(site.expected);
         }
     }
+    if (!c.ws_cull_outside_sites.empty()) {
+        h.tag("cull_outside");
+        auto sites = c.ws_cull_outside_sites;
+        std::sort(sites.begin(), sites.end(), [](const auto& a, const auto& b) {
+            return (a.address & 0x1FFFFFFFu) < (b.address & 0x1FFFFFFFu);
+        });
+        h.u32((uint32_t)sites.size());
+        for (const auto& site : sites) {
+            h.u32(site.address & 0x1FFFFFFFu);
+            h.u32(site.expected);
+        }
+    }
     if (!c.ws_cull_masked_reject_sites.empty()) {
         h.tag("cull_masked_reject");
         auto sites = c.ws_cull_masked_reject_sites;
@@ -2510,6 +2522,7 @@ GameConfig load_game_config(const fs::path& config_path_in) {
     std::vector<WidescreenSxyCullSite> ws_cull_sxy_sites;
     std::vector<WidescreenMaskedRejectSite> ws_cull_masked_reject_sites;
     std::vector<WidescreenPackedXSite> ws_cull_packed_x_sites;
+    std::vector<WidescreenCullOutsideSite> ws_cull_outside_sites;
     std::vector<WidescreenCullScaleSite> ws_cull_scale_sites;
     std::vector<WidescreenAngleSite> ws_cull_angle_sites;
     WidescreenAspectConeConfig ws_aspect_cone;
@@ -2599,6 +2612,30 @@ GameConfig load_game_config(const fs::path& config_path_in) {
                     ws_cull_packed_x_sites.push_back(site);
                     if (ws_cull_packed_x_sites.size() > 256)
                         throw std::runtime_error("packed_x supports at most 256 sites");
+                }
+            }
+            if (cull.contains("outside")) {
+                std::set<uint32_t> seen;
+                for (const auto& item : toml::find<toml::array>(cull, "outside")) {
+                    WidescreenCullOutsideSite site;
+                    site.address = parse_hex(toml::find<std::string>(item, "address"),
+                                             "widescreen.cull.outside.address");
+                    site.expected = parse_hex(toml::find<std::string>(item, "expected"),
+                                              "widescreen.cull.outside.expected");
+                    if ((site.address & 3u) || (site.expected >> 26) != 0u ||
+                        (site.expected & 0x7FFu) != 0x2Au ||
+                        ((site.expected >> 11) & 31u) == 0u)
+                        throw std::runtime_error(fmt::format(
+                            "{}: [[widescreen.cull.outside]] needs an aligned "
+                            "SLT rd,rs,rt with a nonzero rd (0x{:08X} at 0x{:08X})",
+                            config_path.string(), site.expected, site.address));
+                    if (!seen.insert(site.address & 0x1FFFFFFFu).second)
+                        throw std::runtime_error(fmt::format(
+                            "{}: duplicate [[widescreen.cull.outside]] address 0x{:08X}",
+                            config_path.string(), site.address));
+                    ws_cull_outside_sites.push_back(site);
+                    if (ws_cull_outside_sites.size() > 256)
+                        throw std::runtime_error("outside supports at most 256 sites");
                 }
             }
             if (cull.contains("keep")) {
@@ -3157,6 +3194,7 @@ GameConfig load_game_config(const fs::path& config_path_in) {
     loaded.ws_cull_clip_edge_width = ws_cull_clip_edge_width;
     loaded.ws_cull_masked_reject_sites = std::move(ws_cull_masked_reject_sites);
     loaded.ws_cull_packed_x_sites = std::move(ws_cull_packed_x_sites);
+    loaded.ws_cull_outside_sites = std::move(ws_cull_outside_sites);
     loaded.draw_distance_clamp_sites =
         parse_draw_distance_clamps(cfg, config_path);
     if(recomp.contains("geometry_control_frames")) {

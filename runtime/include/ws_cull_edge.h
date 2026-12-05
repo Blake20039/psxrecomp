@@ -90,6 +90,19 @@ static inline uint32_t psx_ws_cull_packed_x_value(uint32_t x, uint32_t width,
     return offset >= 0 && offset < span ? 1u : 0u;
 }
 
+/* [[widescreen.cull.outside]]: a signed SLT whose 1 means "beyond a horizontal
+ * screen edge", written inner operand first. The right edge tests
+ * `slt r, bound, x` (x past the bound), the left edge `slt r, x, bound` (x short
+ * of it); in both the point must lie m pixels further out once the view is
+ * widened: rs + m < rt. Exact at m <= 0, and computed in 64 bits so a
+ * near-INT32_MAX operand cannot wrap. */
+static inline uint32_t psx_ws_cull_outside_value(uint32_t rs, uint32_t rt,
+                                                 int32_t m)
+{
+    const int64_t a = (int32_t)rs, b = (int32_t)rt;
+    return a + (m > 0 ? m : 0) < b ? 1u : 0u;
+}
+
 /* bgez predicate (1 = branch taken = keep) for a signed screen X. */
 static inline int psx_ws_cull_bgez_value(int32_t v, int32_t m)
 {

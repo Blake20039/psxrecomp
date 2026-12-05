@@ -45,8 +45,11 @@ void append_word(std::vector<uint8_t>& bytes, uint32_t word) {
 
 // A tiny function: <word> ; nop ; addiu v1,zero,1 ; jr ra ; nop. A branch in
 // the first slot targets the jr (kBase+12).
+// `whole_file` returns generate_file() output (prologue included) instead of
+// the one function's body.
 std::string generate_first_instruction(uint32_t first_word,
-                                       const PSXRecomp::CodeGenConfig& config) {
+                                       const PSXRecomp::CodeGenConfig& config,
+                                       bool whole_file = false) {
     PSXRecomp::PS1Executable exe{};
     exe.header.load_address = kBase;
     exe.header.initial_pc = kBase;
@@ -66,6 +69,8 @@ std::string generate_first_instruction(uint32_t first_word,
     PSXRecomp::ControlFlowAnalyzer analyzer(exe);
     const auto cfg = analyzer.analyze_function(function);
     PSXRecomp::CodeGenerator generator(exe, config);
+    if (whole_file)
+        return generator.generate_file({function}, {{function.start_addr, cfg}});
     return generator.generate_function(function, cfg).full_code;
 }
 
@@ -389,6 +394,42 @@ static void packed_x_forms() {
           "non-screen width stays vanilla");
 }
 
+// [[widescreen.cull.outside]]: slt at,t8,t4 (right edge: bound < x) and
+// slt at,t4,t8 (left edge: x < bound) from a subdividing triangle renderer.
+static void outside_forms() {
+    PSXRecomp::CodeGenConfig config;
+    config.ws_cull_outside_sites.push_back({kBase, 0x030C082Au});
+    const auto emitted = generate_first_instruction(0x030C082Au, config);
+    check(has(emitted, "psx_ws_cull_outside_value(") &&
+              has(emitted, "psx_ws_x_margin()"),
+          "outside emits the shared predicate with the live margin");
+    check(has(generate_first_instruction(0x030C082Au, config, true),
+              "#include \"ws_cull_edge.h\""),
+          "outside pulls in the shared header");
+    config.overlay_mode = true;
+    const auto alias = generate_first_instruction(0x0198082Au, config);
+    check(!has(alias, "psx_ws_cull_outside_value"), "different overlay word stays vanilla");
+
+    const int32_t right = 320, left = 0;
+    for (int32_t x = -2000; x <= 2000; ++x) {
+        const uint32_t ux = (uint32_t)x;
+        // 4:3 identity on both edges.
+        check(psx_ws_cull_outside_value((uint32_t)right, ux, 0) == (right < x ? 1u : 0u),
+              "outside right edge 4:3 identity");
+        check(psx_ws_cull_outside_value(ux, (uint32_t)left, 0) == (x < left ? 1u : 0u),
+              "outside left edge 4:3 identity");
+        // Wide: rejected only m beyond either edge.
+        check(psx_ws_cull_outside_value((uint32_t)right, ux, 120) == (x > right + 120 ? 1u : 0u),
+              "outside right edge widens by the margin");
+        check(psx_ws_cull_outside_value(ux, (uint32_t)left, 120) == (x < left - 120 ? 1u : 0u),
+              "outside left edge widens by the margin");
+        check(psx_ws_cull_outside_value(ux, (uint32_t)left, -7) == (x < left ? 1u : 0u),
+              "outside treats a negative margin as 0");
+    }
+    check(psx_ws_cull_outside_value(0x7FFFFFFFu, 0x80000000u, 120) == 0u,
+          "outside does not wrap near INT32_MAX");
+}
+
 int main(int argc, char** argv) {
     g_self = argv[0];
     if (argc == 3 && std::string(argv[1]) == "--exit-probe") {
@@ -405,6 +446,7 @@ int main(int argc, char** argv) {
     declarations_only_when_the_key_is_used();
     runtime_math();
     packed_x_forms();
+    outside_forms();
 
     if (g_exit_probe >= 0) return 3;  // no call had that probe index
     if (failures != 0) {

@@ -307,6 +307,29 @@ only the predicate, preserving GPR operands, vertical, backface, depth and
 ordering-table limits. Sites affect the overlay cache identity; regenerate
 main/native overlays after changing them. Empty lists are inert.
 
+`[[widescreen.cull.outside]]` handles a proven register-register screen-edge
+reject, a signed `SLT rd, rs, rt` whose 1 means a projected point lies beyond
+a horizontal edge, with the inner operand in `rs`:
+
+```toml
+[[widescreen.cull.outside]]
+address = "0x80056EEC"
+expected = "0x030C082A"   # slt at,t8,t4: right bound (OFX + W/2) < SX
+
+[[widescreen.cull.outside]]
+address = "0x80056F18"
+expected = "0x0198082A"   # slt at,t4,t8: SX < left bound (OFX - W/2)
+```
+
+While wide it evaluates `rs + margin < rt`, so a point must lie the live
+margin further out on either edge before it counts as outside; at 4:3 the
+original comparison is exact. Use it where the bound is computed at runtime
+(screen offset plus a half-width read from memory), so there is no immediate
+to rewrite and `cull.scale` would scale a zero left bound. The complete
+instruction guards native overlays and the interpreter; sites affect the
+overlay cache identity only when the list is non-empty; regenerate after
+changing them.
+
 Games may disable a proven object/model cull verdict in widened world views
 without changing true 4:3 behavior:
 

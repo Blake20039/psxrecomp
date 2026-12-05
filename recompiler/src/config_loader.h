@@ -1032,6 +1032,14 @@ struct WidescreenPackedXSite {
     uint32_t expected = 0;
 };
 
+// [[widescreen.cull.outside]]: a guarded signed `slt rd, rs, rt` whose 1 means
+// a projected point lies beyond a horizontal screen edge (inner operand in rs).
+// While wide it evaluates rs + margin < rt (ws_cull_edge.h); exact at 4:3.
+struct WidescreenCullOutsideSite {
+    uint32_t address = 0;
+    uint32_t expected = 0;
+};
+
 struct GameConfig {
     std::filesystem::path config_path;
     std::filesystem::path project_root;
@@ -1566,6 +1574,8 @@ struct GameConfig {
     std::vector<ModImmediateSite> mod_immediate_sites;
     // Guarded SLTU on SX<<16 against screen width<<16; both wide edges.
     std::vector<WidescreenPackedXSite> ws_cull_packed_x_sites;
+    // Guarded signed SLT screen-edge rejects ([[widescreen.cull.outside]]).
+    std::vector<WidescreenCullOutsideSite> ws_cull_outside_sites;
     // A title-certified precision contract, not a generic register heuristic.
     // Keys are function entries; values are linked C guard identifiers.
     std::map<uint32_t,std::string> geometry_control_frames;

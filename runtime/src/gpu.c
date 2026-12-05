@@ -1166,6 +1166,32 @@ int psx_ws_cull_packed_x_site(uint32_t pc, uint32_t instr, uint32_t x,
     }
     return 0;
 }
+/* [[widescreen.cull.outside]]: interpreter lookup for the guarded signed SLT
+ * screen-edge rejects the code generator routes through
+ * psx_ws_cull_outside_value (ws_cull_edge.h). */
+static WsPackedXSite ws_outside_sites[WS_EXPLICIT_CULL_SITES_MAX];
+static int ws_outside_n;
+void gpu_ws_set_cull_outside_sites(const uint32_t *addresses,
+                                   const uint32_t *expected, int count) {
+    if (count < 0) count = 0;
+    if (count > WS_EXPLICIT_CULL_SITES_MAX) count = WS_EXPLICIT_CULL_SITES_MAX;
+    ws_outside_n = count;
+    for (int i = 0; i < count; ++i) {
+        ws_outside_sites[i].address = addresses[i] & 0x1FFFFFFFu;
+        ws_outside_sites[i].expected = expected[i];
+    }
+}
+int psx_ws_cull_outside_site(uint32_t pc, uint32_t instr, uint32_t rs_value,
+                             uint32_t rt_value, uint32_t *out) {
+    for (int i = 0; i < ws_outside_n; ++i) {
+        if (ws_outside_sites[i].address != (pc & 0x1FFFFFFFu) ||
+            ws_outside_sites[i].expected != instr) continue;
+        if (out) *out = psx_ws_cull_outside_value(rs_value, rt_value,
+                                                  psx_ws_x_margin());
+        return 1;
+    }
+    return 0;
+}
 static WsCullKeepSite ws_cull_keep_sites[WS_EXPLICIT_CULL_SITES_MAX];
 static int ws_cull_keep_n = 0;
 void gpu_ws_set_cull_keep_sites(const uint32_t *addresses,
