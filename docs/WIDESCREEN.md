@@ -182,6 +182,10 @@ adaptive_view      = true              # inert on PSX (see below)
 address  = "0x8002B310"
 expected = "0x28A21C01"                # SLT/SLTU/SLTI/SLTIU only
 result   = 1                           # forced comparison result, 0 or 1
+overlay  = true                        # optional: site lives in overlay images
+                                       # sharing the main EXE's addresses; a
+                                       # different main-EXE word stays vanilla
+                                       # instead of failing the build
 ```
 
 **`offer`, `offer_ultrawide` and `adaptive_view` are inert on PSX.** They are

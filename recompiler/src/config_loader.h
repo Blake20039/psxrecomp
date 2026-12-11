@@ -99,6 +99,10 @@ struct WidescreenCullKeepSite {
     uint32_t address = 0;
     uint32_t expected = 0; // guarded SLT/SLTU/SLTI/SLTIU instruction
     uint32_t result = 0;   // forced comparison result (0 or 1)
+    // overlay = true: the site belongs to overlay images that share the main
+    // EXE's address range. A main-EXE instruction at the address that is not
+    // `expected` stays vanilla instead of failing the build.
+    bool overlay_only = false;
 };
 
 // One packed-SXY all-vertices reject ([[widescreen.cull.sxy]]): an AND fold

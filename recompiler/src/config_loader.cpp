@@ -198,7 +198,7 @@ uint32_t overlay_codegen_config_hash(const GameConfig& c) {
     for (const auto& site : keep_sites) {
         h.u32(site.address);
         h.u32(site.expected);
-        h.u32(site.result);
+        h.u32(site.result | (site.overlay_only ? 2u : 0u));
     }
 
     // Appended only when used, so every other title's hash is unchanged.
@@ -2647,6 +2647,7 @@ GameConfig load_game_config(const fs::path& config_path_in) {
                     site.expected = parse_hex(toml::find<std::string>(item, "expected"),
                                               "widescreen.cull.keep.expected");
                     site.result = (uint32_t)toml::find<int>(item, "result");
+                    site.overlay_only = toml::find_or<bool>(item, "overlay", false);
                     const uint32_t op = site.expected >> 26;
                     const uint32_t fn = site.expected & 0x3Fu;
                     if (!((op == 0x0Au) || (op == 0x0Bu) ||

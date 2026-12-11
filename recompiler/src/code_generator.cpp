@@ -1560,7 +1560,7 @@ std::string CodeGenerator::translate_instruction_core(uint32_t addr, uint32_t in
     for (const auto& site : config_.ws_cull_keep_sites) {
         if ((site.address & 0x1FFFFFFFu) != (addr & 0x1FFFFFFFu)) continue;
         if (instr != site.expected) {
-            if (config_.overlay_mode) continue;
+            if (config_.overlay_mode || site.overlay_only) continue;
             fmt::print(stderr,
                        "ERROR: cull keep expected 0x{:08X} at 0x{:08X}, found 0x{:08X}\n",
                        site.expected, addr, instr);
