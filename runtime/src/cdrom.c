@@ -715,14 +715,40 @@ static int sector_delay_cycles(void) {
     return apply_read_speed(base);
 }
 
-static int initial_read_delay_cycles(void) {
-    /* Beetle/PCSX model an additional read-start latency after ReadN/ReadS.
-     * In double-speed mode the first sector still waits one 1x sector period;
-     * subsequent sectors use the steady-state 2x cadence above. */
-    int base = (mode_reg & 0x80)
-        ? CDROM_SINGLE_SPEED_SECTOR_CYCLES
-        : (CDROM_SINGLE_SPEED_SECTOR_CYCLES * 2);
-    return apply_read_speed(base);
+/* Read-start latency for ReadN/ReadS: one sector period at the current speed
+ * plus the time to seek from where the head is to where the read begins
+ * (Beetle cdc.cpp Command_ReadN/ReadS: PSRCounter = 33868800 / (75 * speed) +
+ * CalcSeekTime(CurSector, SeekTarget, DriveStatus != DS_STOPPED,
+ * DriveStatus == DS_PAUSED)). CalcSeekTime, as Beetle models it:
+ *   - motor stopped: the head starts from sector 0 and spin-up adds 1 s;
+ *   - travel: |diff| * 33868800 / (72 * 60 * 75) cycles, at least 20000;
+ *   - |diff| >= 2250 sectors adds 300 ms; otherwise resuming from Pause adds
+ *     1237952 cycles at 2x (twice that at 1x).
+ * Beetle also adds PSX_GetRandU32(0, 25000); that jitter is left out so runs
+ * stay deterministic. The resume-from-pause term matters: libcd issues a
+ * GetStat right after ReadN, and its pre-command flush acks whatever INT is
+ * pending. A first sector that lands before that GetStat is flushed unread and
+ * CdRead's header check then sees the second sector and retries forever
+ * (Shrek Treasure Hunt CHAINS.EXE). */
+static int authentic_sector_period(void);
+static int read_start_delay_cycles(int initial_lba, int target_lba,
+                                   int motor_on, int paused) {
+    int64_t seek = 0;
+    if (!motor_on) {
+        initial_lba = 0;
+        seek += 33868800;
+    }
+    int64_t diff = (int64_t)initial_lba - (int64_t)target_lba;
+    if (diff < 0) diff = -diff;
+    int64_t travel = diff * 33868800 / (72 * 60 * 75);
+    seek += travel > 20000 ? travel : 20000;
+    if (diff >= 2250)
+        seek += (int64_t)33868800 * 300 / 1000;
+    else if (paused)
+        seek += 1237952 * ((mode_reg & 0x80) ? 1 : 2);
+    int64_t total = (int64_t)authentic_sector_period() + seek;
+    if (total > 0x7FFFFFFF) total = 0x7FFFFFFF;
+    return apply_read_speed((int)total);
 }
 
 static int seek_complete_delay_cycles(void) {
@@ -1790,7 +1816,7 @@ static void cdrom_clear_pending_dataready(void) {
  *      the guest -- was wiped when the guest issued Setloc(125111)+ReadN
  *      ~10,800 cycles later. Its buffer then received 125111 instead, and the
  *      effect's palette (125112) was lost the same way.
- *   2. Every request pays initial_read_delay_cycles() again: 451,584 of the
+ *   2. Every request paid the read-start latency again: 451,584 of the
  *      456,000-cycle gap before each individually requested sector. That is
  *      why this load takes 13 guest frames here and 2 on DuckStation.
  *
@@ -1814,6 +1840,12 @@ static void read_seek_landed(void) {
 }
 
 static void start_read_stream(uint8_t cmd) {
+    /* Drive state before this read: where the head is, and whether it was
+     * spinning and paused (motor on, neither reading nor playing). */
+    int head_lba = msf_to_lba(read_min, read_sec, read_sect);
+    int target_lba = setloc_pending ? s_setloc_lba : head_lba;
+    int motor_on = (stat_reg & CDSTAT_MOTOR) != 0;
+    int paused = motor_on && !reading && !cdda_playing;
     cdda_playing = 0;
     cdda_track = 0;
     cdda_delay = 0;
@@ -1839,7 +1871,7 @@ static void start_read_stream(uint8_t cmd) {
     }
     setloc_pending = 0;
     read_cmd = cmd;
-    read_delay = initial_read_delay_cycles();
+    read_delay = read_start_delay_cycles(head_lba, target_lba, motor_on, paused);
     s_cd_probe_read_start_count++;
     s_cd_probe_read_start_cycles += (uint64_t)read_delay;
     s_cd_timing_next_due = psx_cycle_count + (uint64_t)read_delay;
