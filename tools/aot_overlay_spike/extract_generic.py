@@ -26,7 +26,7 @@ Usage:
                      --out <captures.json> [--tmp <dir>]
 Requires extract_overlays.py (same dir chain) for the DiscReader/ISO9660 walker.
 """
-import argparse, os, sys, json, base64, struct, subprocess, tempfile, re, binascii, hashlib
+import argparse, os, sys, json, base64, struct, subprocess, tempfile, re, binascii, hashlib, bisect
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import extract_overlays as eo
 import compile_overlays as co
@@ -774,6 +774,64 @@ def full_discovery_output_audit_clean(data, tmp):
                 return False
     return True
 
+_TODO_PC_RE = re.compile(r'TODO:[^\n]*?0x([0-9A-Fa-f]{8}):')
+# Normal mode's own data verdict (code_generator: is_data_section, or a body
+# that is mostly untranslatable words): the function is emitted as nothing but
+# a fail-closed unknown-dispatch of its own entry.
+_DATA_STUB_RE = re.compile(
+    r'void func_([0-9A-Fa-f]{8})\(CPUState\* cpu\)\s*\{\s*'
+    r'psx_unknown_dispatch\(cpu, 0x[0-9A-Fa-f]*\1u, 0x[0-9A-Fa-f]{8}u\);\s*\}')
+
+
+def unsupported_code_ranges(lines, todo_pcs):
+    """Normal-mode entries and alias ranges whose own body decodes a TODO.
+
+    ``lines`` is the normal-mode ``.ranges`` manifest (``F entry`` followed by
+    that entry's ``R lo size`` lines), ``todo_pcs`` the guest PCs the same run
+    emitted as unsupported-instruction TODOs. An entry any of whose ranges
+    holds such a PC walked bytes that are not R3000A code: data after a return
+    (a table, strings) that the return scan promoted. Overlay mode would walk
+    the same bytes from that root and fail the whole image's generated-C audit.
+    Returns the set of such entries (KSEG0)."""
+    todo = sorted(pc & 0x1FFFFFFF for pc in todo_pcs)
+    bad = set(); entry = None
+    for line in lines:
+        m = re.match(r'F ([0-9A-Fa-f]+)', line)
+        if m:
+            entry = int(m.group(1), 16) | 0x80000000
+            continue
+        m = re.match(r'R ([0-9A-Fa-f]+) ([0-9A-Fa-f]+)', line)
+        if m and entry is not None:
+            lo = int(m.group(1), 16) & 0x1FFFFFFF
+            hi = lo + int(m.group(2), 16)
+            i = bisect.bisect_left(todo, lo)
+            if i < len(todo) and todo[i] < hi:
+                bad.add(entry)
+    return bad
+
+
+def full_discovery_unsupported_entries(data, tmp):
+    """Entries of the last normal-mode run on ``data`` that decode TODOs.
+
+    Reads the run's own output (``full_discovery_seeds`` must have run on the
+    same bytes in ``tmp``)."""
+    out = os.path.join(tmp, f'disc_out_{binascii.crc32(data)&0xFFFFFFFF:08X}')
+    if not os.path.isdir(out):
+        return set()
+    todo = set(); stubs = set(); lines = []
+    for name in os.listdir(out):
+        path = os.path.join(out, name)
+        if name.endswith('.c') and '_full' in name:
+            with open(path, errors='ignore') as f:
+                text = f.read()
+            todo |= {int(pc, 16) for pc in _TODO_PC_RE.findall(text)}
+            stubs |= {int(pc, 16) | 0x80000000 for pc in _DATA_STUB_RE.findall(text)}
+        elif name.endswith('.ranges'):
+            with open(path, errors='ignore') as f:
+                lines.extend(f)
+    return stubs | (unsupported_code_ranges(lines, todo) if todo else set())
+
+
 def filter_full_discovery_seeds(body, base, candidates, declared_entry):
     """Remove unproven body-start and invalid-delay normal-mode candidates.
 
@@ -1099,6 +1157,17 @@ def main():
             else:
                 seeds_all=filter_full_discovery_seeds(
                     body,t_addr,seeds_all,entry_pc)
+                # A return-scan candidate whose own walk decodes unsupported
+                # encodings is data, not code: one such root fails the whole
+                # image's generated-C audit. The header entry stays, so a
+                # real gap there still fails visibly.
+                data_roots=full_discovery_unsupported_entries(data, tmp) - {entry_pc}
+                if data_roots:
+                    print(f"  [PS-X EXE] {p}: {len(data_roots)} normal-mode "
+                          f"candidate(s) decode unsupported instructions (data); "
+                          f"dropped: " + ' '.join(f'0x{x:08X}' for x in sorted(data_roots)[:8]))
+                    seeds_all=[x for x in seeds_all if x not in data_roots]
+                    aliases_all=[al for al in aliases_all if al[0] not in data_roots]
             # split body into floor-clamped window regions
             base=t_addr & 0x1FFFFFFF
             end=base+len(body)
