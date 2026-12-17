@@ -4368,7 +4368,8 @@ static int host_remote_toolchain_version(char* out, size_t cap) {
 }
 
 /* 1 = installed pack is older than GitHub /releases/latest (prompt to update).
- * 0 = up to date, not installed, offline, or RETCOMM_TOOLCHAIN_SKIP_UPDATE.
+ * 0 = up to date, not installed, offline, RETCOMM_TOOLCHAIN_SKIP_UPDATE, or
+ * started by RecompLauncher (RECOMPLAUNCHER=1), which brings updates itself.
  * Always fills local/remote when discoverable. */
 static int host_toolchain_update_available(char* local_ver, size_t local_cap,
                                            char* remote_ver, size_t remote_cap) {
@@ -4380,6 +4381,9 @@ static int host_toolchain_update_available(char* local_ver, size_t local_cap,
 #if !defined(_WIN32)
     return 0;
 #endif
+    if (skip && skip[0] && skip[0] != '0')
+        return 0;
+    skip = getenv("RECOMPLAUNCHER");
     if (skip && skip[0] && skip[0] != '0')
         return 0;
     if (!g_project_root[0])
